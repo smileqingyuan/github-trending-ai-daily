@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitHub Trending 日报查询</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --panel-hover: #223044;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.15);
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --radius: 12px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(180deg, #0b1020 0%, var(--bg) 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .header-links a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 14px;
+      margin-left: 16px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .tab {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #111827;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.9; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+
+    .btn-danger {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+
+    .stats {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .stat {
+      background: #111827;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      min-width: 120px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    tr:hover td {
+      background: var(--panel-hover);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge-S { background: #7c2d12; color: #fdba74; }
+    .badge-A { background: #14532d; color: #86efac; }
+    .badge-B { background: #1e3a8a; color: #93c5fd; }
+    .badge-C { background: #374151; color: #d1d5db; }
+
+    .status-success { color: var(--success); }
+    .status-failed { color: var(--danger); }
+    .status-running { color: var(--warning); }
+
+    .repo-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .summary {
+      color: var(--muted);
+      line-height: 1.5;
+      max-width: 420px;
+    }
+
+    .empty, .loading, .error {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+
+    .error { color: #fca5a5; }
+
+    .hidden { display: none; }
+
+    @media (max-width: 768px) {
+      header { flex-direction: column; }
+      .header-links { margin-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>GitHub Trending 日报查询</h1>
+        <div class="subtitle">按日期、语言、分类筛选项目，或查看任务运行日志</div>
+      </div>
+      <div class="header-links">
+        <a href="/docs" target="_blank">API 文档</a>
+        <a href="/" target="_blank">健康检查</a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="report">日报查询</button>
+      <button class="tab" data-tab="logs">任务日志</button>
+    </div>
+
+    <section id="report-section">
+      <div class="panel">
+        <div class="filters">
+          <div>
+            <label for="report-date">日期</label>
+            <select id="report-date">
+              <option value="">全部日期</option>
+            </select>
+          </div>
+          <div>
+            <label for="report-language">编程语言</label>
+            <select id="report-language">
+              <option value="">全部语言</option>
+            </select>
+          </div>
+          <div>
+            <label for="report-category">技术分类</label>
+            <select id="report-category">
+              <option value="">全部分类</option>
+            </select>
+          </div>
+          <div>
+            <label for="report-level">推荐等级</label>
+            <select id="report-level">
+              <option value="">全部等级</option>
+              <option value="S">S</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+            </select>
+          </div>
+          <div>
+            <label for="report-keyword">关键词</label>
+            <input id="report-keyword" type="text" placeholder="仓库名 / 简介 / 解读" />
+          </div>
+          <div class="actions">
+            <button class="btn-primary" id="report-search">查询</button>
+            <button class="btn-secondary" id="report-reset">重置</button>
+            <button class="btn-danger" id="report-run">手动执行任务</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats" id="report-stats">
+        <div class="stat">
+          <div class="stat-label">结果总数</div>
+          <div class="stat-value" id="stat-total">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">GitHub 项目</div>
+          <div class="stat-value" id="stat-github">0</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div id="report-loading" class="loading hidden">加载中...</div>
+        <div id="report-error" class="error hidden"></div>
+        <div id="report-empty" class="empty hidden">暂无匹配数据</div>
+        <div class="table-wrap" id="report-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>等级</th>
+                <th>仓库</th>
+                <th>语言</th>
+                <th>分类</th>
+                <th>中文解读</th>
+              </tr>
+            </thead>
+            <tbody id="report-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="logs-section" class="hidden">
+      <div class="panel">
+        <div class="filters">
+          <div>
+            <label for="log-status">状态</label>
+            <select id="log-status">
+              <option value="">全部状态</option>
+              <option value="success">success</option>
+              <option value="failed">failed</option>
+              <option value="running">running</option>
+            </select>
+          </div>
+          <div>
+            <label for="log-type">任务类型</label>
+            <select id="log-type">
+              <option value="">全部类型</option>
+              <option value="auto_daily">auto_daily</option>
+              <option value="manual">manual</option>
+            </select>
+          </div>
+          <div>
+            <label for="log-limit">条数</label>
+            <select id="log-limit">
+              <option value="10">10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button class="btn-primary" id="log-search">查询</button>
+            <button class="btn-secondary" id="log-reset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div id="log-loading" class="loading hidden">加载中...</div>
+        <div id="log-error" class="error hidden"></div>
+        <div id="log-empty" class="empty hidden">暂无日志</div>
+        <div class="table-wrap" id="log-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>类型</th>
+                <th>执行时间</th>
+                <th>状态</th>
+                <th>错误信息</th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const reportDate = document.getElementById("report-date");
+    const reportLanguage = document.getElementById("report-language");
+    const reportCategory = document.getElementById("report-category");
+    const reportLevel = document.getElementById("report-level");
+    const reportKeyword = document.getElementById("report-keyword");
+
+    function setOptions(select, values, placeholder) {
+      select.innerHTML = `<option value="">${placeholder}</option>`;
+      values.forEach((value) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value;
+        select.appendChild(option);
+      });
+    }
+
+    function show(el) { el.classList.remove("hidden"); }
+    function hide(el) { el.classList.add("hidden"); }
+
+    async function loadReportMeta() {
+      const date = reportDate.value;
+      const params = date ? `?date=${encodeURIComponent(date)}` : "";
+      const resp = await fetch(`/report/meta${params}`);
+      if (!resp.ok) throw new Error("加载筛选项失败");
+      const data = await resp.json();
+
+      const currentLanguage = reportLanguage.value;
+      const currentCategory = reportCategory.value;
+
+      setOptions(reportDate, data.dates, "全部日期");
+      setOptions(reportLanguage, data.languages, "全部语言");
+      setOptions(reportCategory, data.categories, "全部分类");
+
+      if (date) reportDate.value = date;
+      if (currentLanguage) reportLanguage.value = currentLanguage;
+      if (currentCategory) reportCategory.value = currentCategory;
+    }
+
+    async function searchReports() {
+      const loading = document.getElementById("report-loading");
+      const error = document.getElementById("report-error");
+      const empty = document.getElementById("report-empty");
+      const body = document.getElementById("report-body");
+
+      hide(error);
+      hide(empty);
+      show(loading);
+      body.innerHTML = "";
+
+      try {
+        const params = new URLSearchParams();
+        if (reportDate.value) params.set("date", reportDate.value);
+        if (reportLanguage.value) params.set("language", reportLanguage.value);
+        if (reportCategory.value) params.set("category", reportCategory.value);
+        if (reportLevel.value) params.set("recommend_level", reportLevel.value);
+        if (reportKeyword.value.trim()) params.set("keyword", reportKeyword.value.trim());
+
+        const resp = await fetch(`/report/list?${params.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "查询失败");
+
+        document.getElementById("stat-total").textContent = data.total;
+        document.getElementById("stat-github").textContent = data.github_count;
+
+        if (!data.repos.length) {
+          show(empty);
+          return;
+        }
+
+        body.innerHTML = data.repos.map((repo) => `
+          <tr>
+            <td>${repo.create_date}</td>
+            <td><span class="badge badge-${repo.recommend_level || "C"}">${repo.recommend_level || "-"}</span></td>
+            <td>
+              <a class="repo-link" href="${repo.repo_url}" target="_blank" rel="noopener">${repo.repo_name}</a>
+              <div class="summary">${repo.description || ""}</div>
+            </td>
+            <td>${repo.language || "-"}</td>
+            <td>${repo.category || "-"}</td>
+            <td class="summary">${repo.summary_zh || "-"}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        error.textContent = err.message;
+        show(error);
+      } finally {
+        hide(loading);
+      }
+    }
+
+    async function searchLogs() {
+      const loading = document.getElementById("log-loading");
+      const error = document.getElementById("log-error");
+      const empty = document.getElementById("log-empty");
+      const body = document.getElementById("log-body");
+
+      hide(error);
+      hide(empty);
+      show(loading);
+      body.innerHTML = "";
+
+      try {
+        const params = new URLSearchParams();
+        const status = document.getElementById("log-status").value;
+        const taskType = document.getElementById("log-type").value;
+        const limit = document.getElementById("log-limit").value;
+
+        if (status) params.set("status", status);
+        if (taskType) params.set("task_type", taskType);
+        if (limit) params.set("limit", limit);
+
+        const resp = await fetch(`/task/log?${params.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "查询失败");
+
+        if (!data.logs.length) {
+          show(empty);
+          return;
+        }
+
+        body.innerHTML = data.logs.map((log) => `
+          <tr>
+            <td>${log.id}</td>
+            <td>${log.task_type}</td>
+            <td>${log.execute_time}</td>
+            <td class="status-${log.status}">${log.status}</td>
+            <td class="summary">${log.error_msg || "-"}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        error.textContent = err.message;
+        show(error);
+      } finally {
+        hide(loading);
+      }
+    }
+
+    async function runTask() {
+      if (!confirm("确认手动执行全流程任务？这可能需要几分钟。")) return;
+
+      const btn = document.getElementById("report-run");
+      btn.disabled = true;
+      btn.textContent = "执行中...";
+
+      try {
+        const resp = await fetch("/task/run-auto", { method: "POST" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "任务执行失败");
+        alert(`任务成功：${data.repo_count} 个项目，日期 ${data.date}`);
+        await loadReportMeta();
+        await searchReports();
+        await searchLogs();
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "手动执行任务";
+      }
+    }
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((item) => item.classList.remove("active"));
+        tab.classList.add("active");
+
+        const target = tab.dataset.tab;
+        document.getElementById("report-section").classList.toggle("hidden", target !== "report");
+        document.getElementById("logs-section").classList.toggle("hidden", target !== "logs");
+
+        if (target === "logs") searchLogs();
+      });
+    });
+
+    document.getElementById("report-search").addEventListener("click", searchReports);
+    document.getElementById("log-search").addEventListener("click", searchLogs);
+    document.getElementById("report-run").addEventListener("click", runTask);
+
+    document.getElementById("report-reset").addEventListener("click", async () => {
+      reportDate.value = "";
+      reportLanguage.value = "";
+      reportCategory.value = "";
+      reportLevel.value = "";
+      reportKeyword.value = "";
+      await loadReportMeta();
+      await searchReports();
+    });
+
+    document.getElementById("log-reset").addEventListener("click", async () => {
+      document.getElementById("log-status").value = "";
+      document.getElementById("log-type").value = "";
+      document.getElementById("log-limit").value = "10";
+      await searchLogs();
+    });
+
+    reportDate.addEventListener("change", async () => {
+      await loadReportMeta();
+    });
+
+    reportKeyword.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") searchReports();
+    });
+
+    (async function init() {
+      try {
+        await loadReportMeta();
+        if (reportDate.options.length > 1) {
+          reportDate.selectedIndex = 1;
+        }
+        await searchReports();
+      } catch (err) {
+        document.getElementById("report-error").textContent = err.message;
+        show(document.getElementById("report-error"));
+      }
+    })();
+  </script>
+</body>
+</html>

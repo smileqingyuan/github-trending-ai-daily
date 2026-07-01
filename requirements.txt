@@ -1,0 +1,25 @@
+# Web 框架
+fastapi==0.115.6
+uvicorn==0.34.0
+
+# 定时任务
+apscheduler==3.10.4
+
+# 数据库 ORM
+sqlalchemy==2.0.36
+
+# 爬虫
+requests==2.32.3
+beautifulsoup4==4.12.3
+
+# 时区处理
+pytz==2024.2
+
+# 数据校验（FastAPI 依赖）
+pydantic==2.10.3
+
+# 环境变量加载
+python-dotenv==1.0.1
+
+# API 文档 UI（Scalar，替代默认 Swagger，体验类似 Knife4j）
+scalar-fastapi==1.8.2
