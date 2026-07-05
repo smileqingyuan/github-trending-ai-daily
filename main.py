@@ -1,21 +1,25 @@
 """
 FastAPI 主入口
-- 注册 3 个对外接口
-- 内嵌 APScheduler 定时任务（北京时间每日 8 点）
+- 对外 API 与 Web 查询页
+- 内嵌 APScheduler 定时任务（北京时间每日 7 点、22 点）
 - 启动时自动初始化数据库
 """
 
+import csv
+import io
 import logging
+import math
 import os
 from datetime import date, datetime
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import pytz
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from scalar_fastapi import get_scalar_api_reference
 from scalar_fastapi.scalar_fastapi import Layout
@@ -29,81 +33,86 @@ import notify_service
 from db import SessionLocal, TrendingRepo, TaskLog, get_db, init_db
 
 # ==================== 日志初始化 ====================
-os.makedirs(os.path.dirname(config.LOG_FILE) or "logs", exist_ok=True)
+_log_dir = os.path.dirname(config.LOG_FILE) or "logs"
+os.makedirs(_log_dir, exist_ok=True)
+
+_handlers: List[logging.Handler] = [logging.StreamHandler()]
+if config.LOG_MAX_BYTES > 0:
+    _handlers.append(
+        RotatingFileHandler(
+            config.LOG_FILE,
+            maxBytes=config.LOG_MAX_BYTES,
+            backupCount=config.LOG_BACKUP_COUNT,
+            encoding="utf-8",
+        )
+    )
+else:
+    _handlers.append(logging.FileHandler(config.LOG_FILE, encoding="utf-8"))
 
 logging.basicConfig(
     level=getattr(logging, config.LOG_LEVEL, logging.INFO),
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler(config.LOG_FILE, encoding="utf-8"),
-        logging.StreamHandler(),
-    ],
+    handlers=_handlers,
 )
 logger = logging.getLogger(__name__)
 
-# ==================== FastAPI 应用实例 ====================
-# 关闭默认 Swagger UI，改用 Scalar 文档（界面类似 Knife4j，更现代好用）
 app = FastAPI(
     title="GitHub Trending AI 自动日报系统",
     description="每日自动爬取趋势榜，AI 智能分析，飞书推送日报",
-    version="1.0.0",
+    version="1.1.0",
     docs_url=None,
     redoc_url=None,
 )
 
-# 北京时区（定时任务必须使用，避免时区偏差）
 BEIJING_TZ = pytz.timezone("Asia/Shanghai")
 STATIC_DIR = Path(__file__).parent / "static"
 
 
 def get_beijing_today() -> date:
-    """获取北京时间今天的日期"""
     return datetime.now(BEIJING_TZ).date()
+
+
+def verify_api_token(x_api_token: Optional[str] = Header(None, alias="X-API-Token")) -> None:
+    if not config.API_TOKEN:
+        return
+    if x_api_token != config.API_TOKEN:
+        raise HTTPException(status_code=401, detail="无效的 API Token")
 
 
 @app.get("/docs", include_in_schema=False, summary="API 文档（Scalar）")
 def scalar_docs() -> HTMLResponse:
-    """
-    Scalar API 文档页（替代默认 Swagger UI）
-    左侧导航 + 在线调试，体验接近 Java 的 Knife4j
-    """
     return get_scalar_api_reference(
         openapi_url=app.openapi_url,
         title=app.title,
-        layout=Layout.MODERN,       # 现代布局，侧边栏分组清晰
-        show_sidebar=True,          # 显示左侧接口导航
-        dark_mode=False,            # 浅色主题（更接近 Knife4j 风格）
-        hide_models=True,           # 隐藏底部 Schemas，页面更简洁
-        default_open_all_tags=True, # 默认展开所有接口分组
+        layout=Layout.MODERN,
+        show_sidebar=True,
+        dark_mode=False,
+        hide_models=True,
+        default_open_all_tags=True,
     )
 
 
-# ==================== 核心业务：全流程任务 ====================
-
-
-def run_full_pipeline(task_type: str = "manual") -> dict:
-    """
-    一键执行完整流程：爬虫 -> AI 分析 -> 入库 -> 飞书推送
-    供定时任务和手动接口共同调用
-    """
+def run_full_pipeline(task_type: str = "manual", trending_since: Optional[str] = None) -> dict:
     db = SessionLocal()
     task_log = None
+    since = trending_since or config.TRENDING_SINCE
 
     try:
-        # 1. 创建任务日志（状态：running）
         task_log = crud.create_task_log(db, task_type=task_type, status="running")
         today = get_beijing_today()
-        logger.info("========== 开始执行全流程任务 [%s] 日期: %s ==========", task_type, today)
+        logger.info(
+            "========== 开始执行全流程任务 [%s] 日期: %s since=%s ==========",
+            task_type,
+            today,
+            since,
+        )
 
-        # 2. 爬取 GitHub 趋势榜（含 README）
-        repos = crawl_service.crawl_all_platforms()
+        repos = crawl_service.crawl_all_platforms(since=since)
         if not repos:
             raise RuntimeError("GitHub 趋势榜未获取到数据，请检查网络或页面结构是否变化")
 
-        # 3. AI 批量分析（翻译、分类、解读、推荐等级）
-        analyzed_repos = ai_service.analyze_repos_batch(repos)
+        analyzed_repos, skipped_count = ai_service.analyze_repos_with_cache(db, repos)
 
-        # 4. 数据入库（同一天重复执行时，先删后插）
         crud.delete_repos_by_date(db, today)
         repos_data = []
         for repo in analyzed_repos:
@@ -118,16 +127,18 @@ def run_full_pipeline(task_type: str = "manual") -> dict:
                     "category": repo.get("category", ""),
                     "summary_zh": repo.get("summary_zh", ""),
                     "recommend_level": repo.get("recommend_level", ""),
+                    "trending_since": repo.get("trending_since", since),
+                    "list_type": repo.get("list_type", "trending"),
+                    "stars": repo.get("stars", 0),
+                    "forks": repo.get("forks", 0),
+                    "rank": repo.get("rank", 0),
                     "create_date": today,
                 }
             )
         saved_count = crud.bulk_create_repos(db, repos_data)
-        logger.info("数据入库完成，共 %d 条", saved_count)
+        logger.info("数据入库完成，共 %d 条（跳过 AI 分析 %d 条）", saved_count, skipped_count)
 
-        # 5. 生成日报并推送到飞书
         push_ok = notify_service.push_daily_report(db, today)
-
-        # 6. 更新任务日志为成功
         crud.update_task_log(db, task_log.id, status="success")
         logger.info("========== 全流程任务执行成功 ==========")
 
@@ -136,6 +147,8 @@ def run_full_pipeline(task_type: str = "manual") -> dict:
             "message": "全流程执行成功",
             "date": str(today),
             "repo_count": saved_count,
+            "skipped_ai_count": skipped_count,
+            "new_ai_count": saved_count - skipped_count,
             "push_success": push_ok,
             "task_log_id": task_log.id,
         }
@@ -145,6 +158,7 @@ def run_full_pipeline(task_type: str = "manual") -> dict:
         logger.error("全流程任务执行失败: %s", error_msg, exc_info=True)
         if task_log:
             crud.update_task_log(db, task_log.id, status="failed", error_msg=error_msg)
+        notify_service.send_task_failure_alert(task_type, error_msg, task_log.id if task_log else None)
         return {
             "success": False,
             "message": f"任务执行失败: {error_msg}",
@@ -155,13 +169,10 @@ def run_full_pipeline(task_type: str = "manual") -> dict:
         db.close()
 
 
-# ==================== 定时任务（APScheduler） ====================
-
 scheduler = BackgroundScheduler(timezone=BEIJING_TZ)
 
 
 def scheduled_daily_task():
-    """定时任务回调：北京时间每日 8 点自动执行"""
     logger.info("定时任务触发：开始执行每日自动日报")
     result = run_full_pipeline(task_type="auto_daily")
     logger.info("定时任务完成: %s", result)
@@ -169,16 +180,13 @@ def scheduled_daily_task():
 
 @app.on_event("startup")
 def on_startup():
-    """应用启动时：初始化数据库 + 启动定时任务"""
-    # 自动建表
     init_db()
     logger.info("数据库初始化完成")
 
-    # 注册定时任务：北京时间 CRON_HOUR:CRON_MINUTE 执行
     scheduler.add_job(
         scheduled_daily_task,
         CronTrigger(
-            hour=config.CRON_HOUR,
+            hour=config.CRON_HOURS,
             minute=config.CRON_MINUTE,
             timezone=BEIJING_TZ,
         ),
@@ -186,21 +194,18 @@ def on_startup():
         replace_existing=True,
     )
     scheduler.start()
-    logger.info(
-        "定时任务已启动：每日北京时间 %02d:%02d 自动执行",
-        config.CRON_HOUR,
-        config.CRON_MINUTE,
+    cron_times = ", ".join(
+        f"{int(h):02d}:{config.CRON_MINUTE:02d}"
+        for h in config.CRON_HOURS.split(",")
+        if h.strip()
     )
+    logger.info("定时任务已启动：每日北京时间 %s 自动执行", cron_times)
 
 
 @app.on_event("shutdown")
 def on_shutdown():
-    """应用关闭时：停止定时任务"""
     scheduler.shutdown(wait=False)
     logger.info("定时任务已停止")
-
-
-# ==================== 响应模型（接口文档用） ====================
 
 
 class TaskRunResponse(BaseModel):
@@ -208,6 +213,8 @@ class TaskRunResponse(BaseModel):
     message: str
     date: Optional[str] = None
     repo_count: Optional[int] = None
+    skipped_ai_count: Optional[int] = None
+    new_ai_count: Optional[int] = None
     push_success: Optional[bool] = None
     task_log_id: Optional[int] = None
 
@@ -223,6 +230,12 @@ class RepoItem(BaseModel):
     category: str
     summary_zh: str
     recommend_level: str
+    trending_since: str
+    list_type: str
+    list_type_label: str
+    stars: int
+    forks: int
+    rank: int
     create_date: str
 
     class Config:
@@ -232,6 +245,9 @@ class RepoItem(BaseModel):
 class ReportListResponse(BaseModel):
     date: str
     total: int
+    page: int
+    page_size: int
+    total_pages: int
     github_count: int
     repos: List[RepoItem]
 
@@ -241,6 +257,22 @@ class ReportMetaResponse(BaseModel):
     languages: List[str]
     categories: List[str]
     recommend_levels: List[str]
+    trending_since_options: List[str]
+    list_types: List[str]
+    list_type_labels: Dict[str, str]
+    list_type_descriptions: Dict[str, str]
+
+
+class StatItem(BaseModel):
+    name: str
+    count: int
+
+
+class ReportStatsResponse(BaseModel):
+    date: str
+    category_stats: List[StatItem]
+    language_stats: List[StatItem]
+    list_type_stats: List[StatItem]
 
 
 class TaskLogItem(BaseModel):
@@ -259,8 +291,17 @@ class TaskLogResponse(BaseModel):
     logs: List[TaskLogItem]
 
 
+class TaskStatusResponse(BaseModel):
+    running: bool
+    task_log_id: Optional[int] = None
+    task_type: Optional[str] = None
+    execute_time: Optional[str] = None
+    latest_status: Optional[str] = None
+    latest_execute_time: Optional[str] = None
+
+
 def _repo_to_item(repo: TrendingRepo) -> RepoItem:
-    """ORM 对象转 API 响应模型"""
+    list_type = repo.list_type or "trending"
     return RepoItem(
         id=repo.id,
         platform=repo.platform,
@@ -272,12 +313,17 @@ def _repo_to_item(repo: TrendingRepo) -> RepoItem:
         category=repo.category or "",
         summary_zh=repo.summary_zh or "",
         recommend_level=repo.recommend_level or "",
+        trending_since=repo.trending_since or "daily",
+        list_type=list_type,
+        list_type_label=config.LIST_TYPE_LABELS.get(list_type, list_type),
+        stars=repo.stars or 0,
+        forks=repo.forks or 0,
+        rank=repo.rank or 0,
         create_date=str(repo.create_date),
     )
 
 
 def _parse_optional_date(date_str: Optional[str], field_name: str = "date") -> Optional[date]:
-    """解析可选日期参数"""
     if not date_str:
         return None
     try:
@@ -286,24 +332,70 @@ def _parse_optional_date(date_str: Optional[str], field_name: str = "date") -> O
         raise HTTPException(status_code=400, detail=f"{field_name} 格式错误，请使用 YYYY-MM-DD 格式")
 
 
-# ==================== 对外接口（共 3 个） ====================
+def _parse_date_range(
+    date: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> tuple[Optional[date], Optional[date]]:
+    """解析日期区间；兼容旧版单 date 参数（等价于 from=to）"""
+    if date and not date_from and not date_to:
+        single = _parse_optional_date(date)
+        return single, single
+
+    from_d = _parse_optional_date(date_from, "date_from") if date_from else None
+    to_d = _parse_optional_date(date_to, "date_to") if date_to else None
+    if from_d and to_d and from_d > to_d:
+        raise HTTPException(status_code=400, detail="date_from 不能晚于 date_to")
+    return from_d, to_d
+
+
+def _format_date_range(date_from: Optional[date], date_to: Optional[date]) -> str:
+    if date_from and date_to:
+        if date_from == date_to:
+            return str(date_from)
+        return f"{date_from}~{date_to}"
+    if date_from:
+        return f"{date_from}~"
+    if date_to:
+        return f"~{date_to}"
+    return "all"
 
 
 @app.post("/task/run-auto", response_model=TaskRunResponse, summary="手动触发全流程任务")
-def api_run_auto_task():
-    """
-    手动一键触发：爬虫 + AI 分析 + 入库 + 飞书推送
-    适合测试或补跑某天的日报
-    """
-    result = run_full_pipeline(task_type="manual")
+def api_run_auto_task(
+    trending_since: Optional[str] = Query(None, description="趋势榜周期：daily / weekly / monthly"),
+    _: None = Depends(verify_api_token),
+):
+    if trending_since and trending_since not in ("daily", "weekly", "monthly"):
+        raise HTTPException(status_code=400, detail="trending_since 只能是 daily / weekly / monthly")
+    result = run_full_pipeline(task_type="manual", trending_since=trending_since)
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     return result
 
 
+@app.get("/task/status", response_model=TaskStatusResponse, summary="查询任务执行状态")
+def api_task_status(db: Session = Depends(get_db)):
+    running = crud.get_latest_running_task(db)
+    if running:
+        return TaskStatusResponse(
+            running=True,
+            task_log_id=running.id,
+            task_type=running.task_type,
+            execute_time=running.execute_time.strftime("%Y-%m-%d %H:%M:%S"),
+        )
+
+    latest_logs = crud.get_recent_task_logs(db, limit=1)
+    latest = latest_logs[0] if latest_logs else None
+    return TaskStatusResponse(
+        running=False,
+        latest_status=latest.status if latest else None,
+        latest_execute_time=latest.execute_time.strftime("%Y-%m-%d %H:%M:%S") if latest else None,
+    )
+
+
 @app.get("/dashboard", include_in_schema=False, summary="日报查询页面")
 def dashboard_page():
-    """Web 查询界面：按日期、语言、分类筛选，并查看任务日志"""
     dashboard_file = STATIC_DIR / "dashboard.html"
     if not dashboard_file.exists():
         raise HTTPException(status_code=404, detail="dashboard.html 不存在")
@@ -312,47 +404,163 @@ def dashboard_page():
 
 @app.get("/report/meta", response_model=ReportMetaResponse, summary="查询筛选项元数据")
 def api_report_meta(
-    date: Optional[str] = Query(None, description="限定某天时返回对应语言/分类", example="2026-06-24"),
+    date: Optional[str] = Query(None, description="兼容旧版：单日筛选", example="2026-06-24"),
+    date_from: Optional[str] = Query(None, description="起始日期", example="2026-06-01"),
+    date_to: Optional[str] = Query(None, description="结束日期", example="2026-06-24"),
     db: Session = Depends(get_db),
 ):
-    """返回可选日期、语言、分类等筛选项"""
-    target_date = _parse_optional_date(date)
+    from_d, to_d = _parse_date_range(date, date_from, date_to)
     return ReportMetaResponse(
         dates=[str(item) for item in crud.get_available_dates(db)],
-        languages=crud.get_distinct_languages(db, target_date),
-        categories=crud.get_distinct_categories(db, target_date),
+        languages=crud.get_distinct_languages(db, date_from=from_d, date_to=to_d),
+        categories=crud.get_distinct_categories(db, date_from=from_d, date_to=to_d),
         recommend_levels=["S", "A", "B", "C"],
+        trending_since_options=["daily", "weekly", "monthly"],
+        list_types=crud.get_distinct_list_types(db, date_from=from_d, date_to=to_d),
+        list_type_labels=config.LIST_TYPE_LABELS,
+        list_type_descriptions=config.LIST_TYPE_DESCRIPTIONS,
     )
 
 
 @app.get("/report/list", response_model=ReportListResponse, summary="查询日报数据")
 def api_report_list(
-    date: Optional[str] = Query(None, description="查询日期，格式：2026-06-24", example="2026-06-24"),
+    date: Optional[str] = Query(None, description="兼容旧版：单日查询", example="2026-06-24"),
+    date_from: Optional[str] = Query(None, description="起始日期", example="2026-06-01"),
+    date_to: Optional[str] = Query(None, description="结束日期", example="2026-06-24"),
     language: Optional[str] = Query(None, description="编程语言筛选"),
     category: Optional[str] = Query(None, description="技术分类筛选"),
     recommend_level: Optional[str] = Query(None, description="推荐等级：S/A/B/C"),
     keyword: Optional[str] = Query(None, description="关键词：仓库名/简介/中文解读"),
+    trending_since: Optional[str] = Query(None, description="趋势榜周期：daily / weekly / monthly"),
+    list_type: Optional[str] = Query(None, description="榜单类型：trending / most_starred / most_forked 等"),
+    page: int = Query(1, ge=1, description="页码，从 1 开始"),
+    page_size: int = Query(config.DEFAULT_PAGE_SIZE, ge=1, le=config.MAX_PAGE_SIZE, description="每页条数"),
     db: Session = Depends(get_db),
 ):
-    """
-    查询日报数据，支持按日期、语言、分类、推荐等级、关键词组合筛选
-    """
-    target_date = _parse_optional_date(date)
-    repos = crud.search_repos(
+    from_d, to_d = _parse_date_range(date, date_from, date_to)
+    repos, total = crud.search_repos(
         db,
-        target_date=target_date,
+        date_from=from_d,
+        date_to=to_d,
         language=language,
         category=category,
         recommend_level=recommend_level,
         keyword=keyword,
+        trending_since=trending_since,
+        list_type=list_type,
+        page=page,
+        page_size=page_size,
     )
     repo_items = [_repo_to_item(repo) for repo in repos]
+    total_pages = max(1, math.ceil(total / page_size)) if total else 1
 
     return ReportListResponse(
-        date=date or "all",
-        total=len(repo_items),
+        date=_format_date_range(from_d, to_d),
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
         github_count=len([item for item in repo_items if item.platform == "github"]),
         repos=repo_items,
+    )
+
+
+@app.get("/report/stats", response_model=ReportStatsResponse, summary="分类与语言统计")
+def api_report_stats(
+    date: Optional[str] = Query(None, description="兼容旧版：单日统计"),
+    date_from: Optional[str] = Query(None, description="起始日期"),
+    date_to: Optional[str] = Query(None, description="结束日期"),
+    trending_since: Optional[str] = Query(None, description="趋势榜周期"),
+    list_type: Optional[str] = Query(None, description="榜单类型"),
+    db: Session = Depends(get_db),
+):
+    from_d, to_d = _parse_date_range(date, date_from, date_to)
+    category_stats = crud.get_category_stats(
+        db, date_from=from_d, date_to=to_d, list_type=list_type, trending_since=trending_since
+    )
+    language_stats = crud.get_language_stats(
+        db, date_from=from_d, date_to=to_d, list_type=list_type, trending_since=trending_since
+    )
+    list_type_stats = crud.get_list_type_stats(
+        db, date_from=from_d, date_to=to_d, trending_since=trending_since
+    )
+    return ReportStatsResponse(
+        date=_format_date_range(from_d, to_d),
+        category_stats=[StatItem(name=item["category"], count=item["count"]) for item in category_stats],
+        language_stats=[StatItem(name=item["language"], count=item["count"]) for item in language_stats],
+        list_type_stats=[
+            StatItem(
+                name=config.LIST_TYPE_LABELS.get(item["list_type"], item["list_type"]),
+                count=item["count"],
+            )
+            for item in list_type_stats
+        ],
+    )
+
+
+@app.get("/report/export", summary="导出日报 CSV / JSON")
+def api_report_export(
+    export_format: str = Query("csv", alias="format", pattern="^(csv|json)$", description="导出格式"),
+    date: Optional[str] = Query(None, description="兼容旧版：单日导出"),
+    date_from: Optional[str] = Query(None, description="起始日期"),
+    date_to: Optional[str] = Query(None, description="结束日期"),
+    language: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    recommend_level: Optional[str] = Query(None),
+    keyword: Optional[str] = Query(None),
+    trending_since: Optional[str] = Query(None),
+    list_type: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from_d, to_d = _parse_date_range(date, date_from, date_to)
+    repos, _ = crud.search_repos(
+        db,
+        date_from=from_d,
+        date_to=to_d,
+        language=language,
+        category=category,
+        recommend_level=recommend_level,
+        keyword=keyword,
+        trending_since=trending_since,
+        list_type=list_type,
+    )
+    items = [_repo_to_item(repo) for repo in repos]
+    filename_date = _format_date_range(from_d, to_d).replace("~", "_")
+
+    if export_format == "json":
+        payload = [item.model_dump() for item in items]
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": f'attachment; filename="trending-report-{filename_date}.json"'},
+        )
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "create_date", "list_type", "rank", "repo_name", "repo_url", "language", "category",
+        "stars", "forks", "recommend_level", "trending_since", "description", "summary_zh",
+    ])
+    for item in items:
+        writer.writerow([
+            item.create_date,
+            item.list_type,
+            item.rank,
+            item.repo_name,
+            item.repo_url,
+            item.language,
+            item.category,
+            item.stars,
+            item.forks,
+            item.recommend_level,
+            item.trending_since,
+            item.description,
+            item.summary_zh,
+        ])
+
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="trending-report-{filename_date}.csv"'},
     )
 
 
@@ -363,13 +571,7 @@ def api_task_log(
     limit: int = Query(10, ge=1, le=100, description="返回条数，默认 10"),
     db: Session = Depends(get_db),
 ):
-    """查询任务运行日志，支持按状态、类型筛选"""
-    logs = crud.get_recent_task_logs(
-        db,
-        limit=limit,
-        status=status,
-        task_type=task_type,
-    )
+    logs = crud.get_recent_task_logs(db, limit=limit, status=status, task_type=task_type)
     log_items = [
         TaskLogItem(
             id=log.id,
@@ -385,10 +587,10 @@ def api_task_log(
 
 @app.get("/", summary="健康检查")
 def health_check():
-    """服务健康检查接口"""
     return {
         "status": "ok",
         "service": "Trending AI Bot",
+        "env": config.APP_ENV,
         "beijing_time": datetime.now(BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "dashboard": "/dashboard",
         "docs": "/docs",

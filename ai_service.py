@@ -7,7 +7,7 @@ AI 分析核心模块
 import json
 import logging
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 import requests
 
@@ -186,3 +186,44 @@ def analyze_repos_batch(repos: List[Dict]) -> List[Dict]:
         analyzed.append(merged)
     logger.info("批量 AI 分析完成，共 %d 个项目", len(analyzed))
     return analyzed
+
+
+def analyze_repos_with_cache(db, repos: List[Dict]) -> Tuple[List[Dict], int]:
+    """
+    批量分析：数据库中已有 AI 结果的仓库跳过分析，直接复用
+    返回 (分析结果列表, 跳过数量)
+    """
+    from crud import get_latest_analyzed_repo
+
+    result: List[Optional[Dict]] = [None] * len(repos)
+    repos_for_ai: List[Dict] = []
+    ai_indices: List[int] = []
+    skipped_count = 0
+
+    for index, repo in enumerate(repos):
+        existing = get_latest_analyzed_repo(db, repo["repo_name"])
+        if existing:
+            result[index] = {
+                **repo,
+                "category": existing.category,
+                "summary_zh": existing.summary_zh,
+                "recommend_level": existing.recommend_level,
+            }
+            skipped_count += 1
+            logger.info("跳过 AI 分析（已有记录）: %s", repo["repo_name"])
+        else:
+            repos_for_ai.append(repo)
+            ai_indices.append(index)
+
+    if repos_for_ai:
+        analyzed_batch = analyze_repos_batch(repos_for_ai)
+        for index, analyzed_repo in zip(ai_indices, analyzed_batch):
+            result[index] = analyzed_repo
+
+    logger.info(
+        "AI 分析完成：共 %d 个，跳过 %d 个，新分析 %d 个",
+        len(repos),
+        skipped_count,
+        len(repos_for_ai),
+    )
+    return [item for item in result if item is not None], skipped_count

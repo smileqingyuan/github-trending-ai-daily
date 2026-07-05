@@ -13,6 +13,7 @@ venv/
 # 项目运行时产物
 *.db
 logs/
+backups/
 
 # IDE / 系统
 .idea/

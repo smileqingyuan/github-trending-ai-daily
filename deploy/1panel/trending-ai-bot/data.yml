@@ -1,0 +1,24 @@
+name: Trending AI Bot
+tags:
+  - AI
+  - DevOps
+title: GitHub Trending AI 自动日报
+description: 每日爬取 GitHub 热榜，AI 分析并推送飞书日报
+additionalProperties:
+  key: trending-ai-bot
+  name: Trending AI Bot
+  tags:
+    - AI
+    - DevTool
+  shortDescZh: GitHub 热榜 AI 日报与数据看板
+  shortDescEn: GitHub trending AI daily report and dashboard
+  type: website
+  crossVersionUpdate: true
+  limit: 0
+  recommend: 0
+  website: https://github.com/smileqingyuan/github-trending-ai-daily
+  github: https://github.com/smileqingyuan/github-trending-ai-daily
+  document: https://github.com/smileqingyuan/github-trending-ai-daily
+  memoryRequired: 256
+  architectures:
+    - amd64

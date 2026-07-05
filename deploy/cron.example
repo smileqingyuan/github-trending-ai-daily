@@ -1,0 +1,4 @@
+# 可选：系统 cron 外部触发（替代内置 APScheduler 时使用）
+# 每天 7:00、22:00 各执行一次（北京时间，需服务器时区为 Asia/Shanghai）
+#
+# 0 7,22 * * * curl -fsS -X POST -H "X-API-Token: YOUR_API_TOKEN" http://127.0.0.1:8000/task/run-auto >> /var/log/trending-ai-bot-cron.log 2>&1

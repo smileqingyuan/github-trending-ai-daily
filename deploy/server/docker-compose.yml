@@ -1,0 +1,31 @@
+services:
+  trending-ai-bot:
+    image: trending-ai-bot:1.0.0
+    container_name: trending-ai-bot
+    restart: unless-stopped
+    networks:
+      - 1panel-network
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////app/data/trending.db
+      LOG_FILE: logs/app.log
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./backups:/app/backups
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      createdBy: Apps
+
+networks:
+  1panel-network:
+    external: true

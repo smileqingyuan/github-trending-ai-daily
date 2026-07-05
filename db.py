@@ -1,75 +1,98 @@
 """
 数据库连接与 ORM 模型定义
-使用 SQLite + SQLAlchemy，启动时自动建表，无需手动初始化
+支持 SQLite（默认）与 PostgreSQL（生产环境设置 DATABASE_URL 即可）
 """
 
 from datetime import datetime
 
-from sqlalchemy import Column, Date, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import Column, Date, DateTime, Integer, String, Text, create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 import config
 
-# 创建数据库引擎（SQLite 本地文件）
-engine = create_engine(
-    config.DATABASE_URL,
-    connect_args={"check_same_thread": False},  # SQLite 多线程兼容
-    echo=False,
+_connect_args = (
+    {"check_same_thread": False} if config.DATABASE_URL.startswith("sqlite") else {}
 )
 
-# 会话工厂：业务层通过 get_db() 获取数据库会话
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+engine = create_engine(
+    config.DATABASE_URL,
+    connect_args=_connect_args,
+    echo=False,
+    pool_pre_ping=not config.DATABASE_URL.startswith("sqlite"),
+)
 
-# ORM 基类
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 
 class TrendingRepo(Base):
-    """
-    表1：trending_repo 榜单仓库数据表
-    存储每日爬取的 GitHub 趋势项目及 AI 分析结果
-    """
+    """榜单仓库数据表：每日 GitHub 趋势项目及 AI 分析结果"""
 
     __tablename__ = "trending_repo"
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
-    platform = Column(String(20), nullable=False, comment="来源平台：github")
-    repo_name = Column(String(200), nullable=False, comment="仓库名称，如 owner/repo")
-    repo_url = Column(String(500), nullable=False, comment="仓库主页地址")
-    description = Column(Text, default="", comment="榜单页原始简介")
-    language = Column(String(50), default="", comment="编程语言")
-    readme_content = Column(Text, default="", comment="README 原文（超长已截断）")
-    category = Column(String(100), default="", comment="AI 技术分类")
-    summary_zh = Column(Text, default="", comment="AI 中文解读")
-    recommend_level = Column(String(20), default="", comment="AI 推荐等级：S/A/B/C")
-    create_date = Column(Date, nullable=False, comment="榜单日期（北京时间）")
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    platform = Column(String(20), nullable=False)
+    repo_name = Column(String(200), nullable=False)
+    repo_url = Column(String(500), nullable=False)
+    description = Column(Text, default="")
+    language = Column(String(50), default="")
+    readme_content = Column(Text, default="")
+    category = Column(String(100), default="")
+    summary_zh = Column(Text, default="")
+    recommend_level = Column(String(20), default="")
+    trending_since = Column(String(20), default="daily")
+    list_type = Column(String(50), default="trending")
+    stars = Column(Integer, default=0)
+    forks = Column(Integer, default=0)
+    rank = Column(Integer, default=0)
+    create_date = Column(Date, nullable=False)
 
 
 class TaskLog(Base):
-    """
-    表2：task_log 任务运行日志表
-    记录每次爬虫+AI+推送任务的执行状态
-    """
+    """任务运行日志表"""
 
     __tablename__ = "task_log"
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键ID")
-    task_type = Column(String(50), nullable=False, comment="任务类型：auto_daily / manual")
-    execute_time = Column(DateTime, default=datetime.now, comment="执行时间")
-    status = Column(String(20), nullable=False, comment="执行状态：running / success / failed")
-    error_msg = Column(Text, default="", comment="失败时的错误信息")
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    task_type = Column(String(50), nullable=False)
+    execute_time = Column(DateTime, default=datetime.now)
+    status = Column(String(20), nullable=False)
+    error_msg = Column(Text, default="")
+
+
+def _migrate_sqlite_columns():
+    """SQLite 轻量迁移：为旧库补上新列"""
+    if not config.DATABASE_URL.startswith("sqlite"):
+        return
+
+    with engine.connect() as conn:
+        rows = conn.execute(text("PRAGMA table_info(trending_repo)")).fetchall()
+        columns = {row[1] for row in rows}
+        if "trending_since" not in columns:
+            conn.execute(
+                text("ALTER TABLE trending_repo ADD COLUMN trending_since VARCHAR(20) DEFAULT 'daily'")
+            )
+        if "list_type" not in columns:
+            conn.execute(
+                text("ALTER TABLE trending_repo ADD COLUMN list_type VARCHAR(50) DEFAULT 'trending'")
+            )
+        if "stars" not in columns:
+            conn.execute(text("ALTER TABLE trending_repo ADD COLUMN stars INTEGER DEFAULT 0"))
+        if "forks" not in columns:
+            conn.execute(text("ALTER TABLE trending_repo ADD COLUMN forks INTEGER DEFAULT 0"))
+        if "rank" not in columns:
+            conn.execute(text("ALTER TABLE trending_repo ADD COLUMN rank INTEGER DEFAULT 0"))
+        conn.commit()
 
 
 def init_db():
-    """初始化数据库，自动创建所有数据表（表不存在时才创建）"""
+    """初始化数据库，自动建表并执行轻量迁移"""
     Base.metadata.create_all(bind=engine)
+    _migrate_sqlite_columns()
 
 
 def get_db():
-    """
-    获取数据库会话（生成器模式，供 FastAPI 依赖注入使用）
-    使用完毕后自动关闭连接
-    """
+    """获取数据库会话（FastAPI 依赖注入）"""
     db = SessionLocal()
     try:
         yield db

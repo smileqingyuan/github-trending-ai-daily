@@ -4,301 +4,103 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GitHub Trending 日报查询</title>
-  <style>
-    :root {
-      --bg: #0f1419;
-      --panel: #1a2332;
-      --panel-hover: #223044;
-      --border: #2d3a4f;
-      --text: #e7ecf3;
-      --muted: #8b9cb3;
-      --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.15);
-      --success: #22c55e;
-      --danger: #ef4444;
-      --warning: #f59e0b;
-      --radius: 12px;
-      --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: linear-gradient(180deg, #0b1020 0%, var(--bg) 100%);
-      color: var(--text);
-      min-height: 100vh;
-    }
-
-    .container {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 32px 20px 48px;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-
-    h1 {
-      margin: 0 0 8px;
-      font-size: 28px;
-      font-weight: 700;
-    }
-
-    .subtitle {
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .header-links a {
-      color: var(--accent);
-      text-decoration: none;
-      font-size: 14px;
-      margin-left: 16px;
-    }
-
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 20px;
-    }
-
-    .tab {
-      border: 1px solid var(--border);
-      background: transparent;
-      color: var(--muted);
-      padding: 10px 18px;
-      border-radius: 999px;
-      cursor: pointer;
-      font-size: 14px;
-      transition: all 0.2s;
-    }
-
-    .tab.active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--text);
-    }
-
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 20px;
-      margin-bottom: 20px;
-    }
-
-    .filters {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 14px;
-      align-items: end;
-    }
-
-    label {
-      display: block;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    input, select {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #111827;
-      color: var(--text);
-      font-size: 14px;
-    }
-
-    input:focus, select:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-soft);
-    }
-
-    .actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    button {
-      border: none;
-      border-radius: 8px;
-      padding: 10px 16px;
-      font-size: 14px;
-      cursor: pointer;
-      transition: opacity 0.2s;
-    }
-
-    button:hover { opacity: 0.9; }
-
-    .btn-primary {
-      background: var(--accent);
-      color: white;
-    }
-
-    .btn-secondary {
-      background: #334155;
-      color: var(--text);
-    }
-
-    .btn-danger {
-      background: #7f1d1d;
-      color: #fecaca;
-    }
-
-    .stats {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-
-    .stat {
-      background: #111827;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 16px;
-      min-width: 120px;
-    }
-
-    .stat-label {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .stat-value {
-      font-size: 22px;
-      font-weight: 700;
-      margin-top: 4px;
-    }
-
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14px;
-    }
-
-    th, td {
-      padding: 12px 10px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      vertical-align: top;
-    }
-
-    th {
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    tr:hover td {
-      background: var(--panel-hover);
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
-    .badge-S { background: #7c2d12; color: #fdba74; }
-    .badge-A { background: #14532d; color: #86efac; }
-    .badge-B { background: #1e3a8a; color: #93c5fd; }
-    .badge-C { background: #374151; color: #d1d5db; }
-
-    .status-success { color: var(--success); }
-    .status-failed { color: var(--danger); }
-    .status-running { color: var(--warning); }
-
-    .repo-link {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .summary {
-      color: var(--muted);
-      line-height: 1.5;
-      max-width: 420px;
-    }
-
-    .empty, .loading, .error {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--muted);
-    }
-
-    .error { color: #fca5a5; }
-
-    .hidden { display: none; }
-
-    @media (max-width: 768px) {
-      header { flex-direction: column; }
-      .header-links { margin-top: 8px; }
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            warm: {
+              50:  '#fdfbf7',
+              100: '#f9f3ea',
+              200: '#f0e4d4',
+              300: '#e5d0b8',
+              400: '#d4b08f',
+              500: '#c4956a',
+              600: '#b07a4f',
+              700: '#926340',
+              800: '#775036',
+              900: '#62422f',
+            },
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .hidden { display: none !important; }
     }
   </style>
 </head>
-<body>
-  <div class="container">
-    <header>
+<body class="min-h-screen bg-gradient-to-b from-warm-50 to-warm-100 text-stone-800 antialiased">
+
+  <div class="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
+
+    <!-- Header -->
+    <header class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
-        <h1>GitHub Trending 日报查询</h1>
-        <div class="subtitle">按日期、语言、分类筛选项目，或查看任务运行日志</div>
+        <h1 class="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+          GitHub Trending 日报
+        </h1>
+        <p class="mt-1.5 text-sm text-stone-500">
+          多维度热榜：趋势榜、Star/Fork 榜、Python/深度学习/机器学习，支持筛选与统计
+        </p>
       </div>
-      <div class="header-links">
-        <a href="/docs" target="_blank">API 文档</a>
-        <a href="/" target="_blank">健康检查</a>
+      <div class="flex shrink-0 gap-4 text-sm">
+        <a href="/docs" target="_blank" class="text-warm-700 transition hover:text-warm-900">API 文档</a>
+        <a href="/" target="_blank" class="text-warm-700 transition hover:text-warm-900">健康检查</a>
       </div>
     </header>
 
-    <div class="tabs">
-      <button class="tab active" data-tab="report">日报查询</button>
-      <button class="tab" data-tab="logs">任务日志</button>
+    <!-- Tabs -->
+    <div class="mb-6 inline-flex rounded-full bg-warm-200/60 p-1">
+      <button class="tab active rounded-full px-5 py-2 text-sm font-medium transition" data-tab="report">日报查询</button>
+      <button class="tab rounded-full px-5 py-2 text-sm font-medium transition" data-tab="logs">任务日志</button>
     </div>
 
+    <!-- Report Section -->
     <section id="report-section">
-      <div class="panel">
-        <div class="filters">
+
+      <!-- Filters -->
+      <div class="mb-5 rounded-2xl border border-warm-200 bg-white/80 p-5 shadow-sm backdrop-blur-sm">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           <div>
-            <label for="report-date">日期</label>
-            <select id="report-date">
-              <option value="">全部日期</option>
+            <label for="report-date-from" class="mb-1.5 block text-xs font-medium text-stone-500">起始日期</label>
+            <input id="report-date-from" type="date" class="field-input" />
+          </div>
+          <div>
+            <label for="report-date-to" class="mb-1.5 block text-xs font-medium text-stone-500">结束日期</label>
+            <input id="report-date-to" type="date" class="field-input" />
+          </div>
+          <div>
+            <label for="report-since" class="mb-1.5 block text-xs font-medium text-stone-500">榜单周期</label>
+            <select id="report-since" class="field-select">
+              <option value="">全部周期</option>
+              <option value="daily">日榜</option>
+              <option value="weekly">周榜</option>
+              <option value="monthly">月榜</option>
             </select>
           </div>
           <div>
-            <label for="report-language">编程语言</label>
-            <select id="report-language">
-              <option value="">全部语言</option>
-            </select>
+            <label for="report-list-type" class="mb-1.5 block text-xs font-medium text-stone-500">榜单类型</label>
+            <select id="report-list-type" class="field-select"><option value="">全部榜单</option></select>
           </div>
           <div>
-            <label for="report-category">技术分类</label>
-            <select id="report-category">
-              <option value="">全部分类</option>
-            </select>
+            <label for="report-language" class="mb-1.5 block text-xs font-medium text-stone-500">编程语言</label>
+            <select id="report-language" class="field-select"><option value="">全部语言</option></select>
           </div>
           <div>
-            <label for="report-level">推荐等级</label>
-            <select id="report-level">
+            <label for="report-category" class="mb-1.5 block text-xs font-medium text-stone-500">技术分类</label>
+            <select id="report-category" class="field-select"><option value="">全部分类</option></select>
+          </div>
+          <div>
+            <label for="report-level" class="mb-1.5 block text-xs font-medium text-stone-500">推荐等级</label>
+            <select id="report-level" class="field-select">
               <option value="">全部等级</option>
               <option value="S">S</option>
               <option value="A">A</option>
@@ -307,56 +109,66 @@
             </select>
           </div>
           <div>
-            <label for="report-keyword">关键词</label>
-            <input id="report-keyword" type="text" placeholder="仓库名 / 简介 / 解读" />
+            <label for="report-keyword" class="mb-1.5 block text-xs font-medium text-stone-500">关键词</label>
+            <input id="report-keyword" type="text" placeholder="仓库名 / 简介 / 解读" class="field-input" />
           </div>
-          <div class="actions">
-            <button class="btn-primary" id="report-search">查询</button>
-            <button class="btn-secondary" id="report-reset">重置</button>
-            <button class="btn-danger" id="report-run">手动执行任务</button>
+          <div>
+            <label for="api-token" class="mb-1.5 block text-xs font-medium text-stone-500">API Token（可选）</label>
+            <input id="api-token" type="password" placeholder="手动触发任务时使用" class="field-input" />
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <button id="report-search" class="btn-primary">查询</button>
+            <button id="report-reset" class="btn-secondary">重置</button>
+            <button id="export-csv" class="btn-secondary">CSV</button>
+            <button id="export-json" class="btn-secondary">JSON</button>
+            <button id="report-run" class="btn-danger">手动执行</button>
           </div>
         </div>
       </div>
 
-      <div class="stats" id="report-stats">
-        <div class="stat">
-          <div class="stat-label">结果总数</div>
-          <div class="stat-value" id="stat-total">0</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">GitHub 项目</div>
-          <div class="stat-value" id="stat-github">0</div>
-        </div>
+      <div id="task-progress" class="mb-5 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm text-amber-800">
+        任务执行中，请稍候...
       </div>
 
-      <div class="panel">
-        <div id="report-loading" class="loading hidden">加载中...</div>
-        <div id="report-error" class="error hidden"></div>
-        <div id="report-empty" class="empty hidden">暂无匹配数据</div>
-        <div class="table-wrap" id="report-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>日期</th>
-                <th>等级</th>
-                <th>仓库</th>
-                <th>语言</th>
-                <th>分类</th>
-                <th>中文解读</th>
-              </tr>
-            </thead>
-            <tbody id="report-body"></tbody>
-          </table>
+      <div id="report-stale-hint" class="mb-5 hidden rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+        <strong>提示：</strong>当前数据为旧版抓取，不含 Star/Fork 与多榜单维度。请点击上方「<button type="button" id="stale-hint-run" class="font-medium text-sky-900 underline underline-offset-2 hover:text-sky-950">手动执行</button>」重新采集（约需数分钟，已有 AI 分析会自动复用）。
+      </div>
+
+      <!-- Charts -->
+      <div class="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-3" id="stats-charts"></div>
+
+      <!-- Repo Cards -->
+      <div>
+        <div id="report-loading" class="hidden rounded-2xl border border-warm-200 bg-white/80 px-6 py-16 text-center text-sm text-stone-400 shadow-sm">
+          <i data-lucide="loader-circle" class="mx-auto mb-2 h-6 w-6 animate-spin text-warm-400"></i>
+          加载中...
+        </div>
+        <div id="report-error" class="hidden rounded-2xl border border-rose-200 bg-rose-50 px-6 py-4 text-center text-sm text-rose-600"></div>
+        <div id="report-empty" class="hidden rounded-2xl border border-warm-200 bg-white/80 px-6 py-16 text-center text-sm text-stone-400 shadow-sm">
+          <i data-lucide="inbox" class="mx-auto mb-2 h-8 w-8 text-warm-300"></i>
+          暂无匹配数据，请尝试调整筛选条件或手动执行任务
+        </div>
+        <div id="report-cards" class="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"></div>
+        <div class="mt-4 flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-warm-200 bg-white/80 px-4 py-3 shadow-sm">
+          <button id="page-prev" class="btn-secondary text-xs">上一页</button>
+          <span id="page-info" class="text-xs text-stone-500">第 1 / 1 页</span>
+          <button id="page-next" class="btn-secondary text-xs">下一页</button>
+          <select id="page-size" class="field-select w-auto text-xs">
+            <option value="10">10 条/页</option>
+            <option value="20" selected>20 条/页</option>
+            <option value="50">50 条/页</option>
+          </select>
         </div>
       </div>
     </section>
 
+    <!-- Logs Section -->
     <section id="logs-section" class="hidden">
-      <div class="panel">
-        <div class="filters">
+      <div class="mb-5 rounded-2xl border border-warm-200 bg-white/80 p-5 shadow-sm backdrop-blur-sm">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label for="log-status">状态</label>
-            <select id="log-status">
+            <label for="log-status" class="mb-1.5 block text-xs font-medium text-stone-500">状态</label>
+            <select id="log-status" class="field-select">
               <option value="">全部状态</option>
               <option value="success">success</option>
               <option value="failed">failed</option>
@@ -364,58 +176,117 @@
             </select>
           </div>
           <div>
-            <label for="log-type">任务类型</label>
-            <select id="log-type">
+            <label for="log-type" class="mb-1.5 block text-xs font-medium text-stone-500">任务类型</label>
+            <select id="log-type" class="field-select">
               <option value="">全部类型</option>
               <option value="auto_daily">auto_daily</option>
               <option value="manual">manual</option>
             </select>
           </div>
           <div>
-            <label for="log-limit">条数</label>
-            <select id="log-limit">
+            <label for="log-limit" class="mb-1.5 block text-xs font-medium text-stone-500">条数</label>
+            <select id="log-limit" class="field-select">
               <option value="10">10</option>
               <option value="20">20</option>
               <option value="50">50</option>
             </select>
           </div>
-          <div class="actions">
-            <button class="btn-primary" id="log-search">查询</button>
-            <button class="btn-secondary" id="log-reset">重置</button>
+          <div class="flex items-end gap-2">
+            <button id="log-search" class="btn-primary">查询</button>
+            <button id="log-reset" class="btn-secondary">重置</button>
           </div>
         </div>
       </div>
-
-      <div class="panel">
-        <div id="log-loading" class="loading hidden">加载中...</div>
-        <div id="log-error" class="error hidden"></div>
-        <div id="log-empty" class="empty hidden">暂无日志</div>
-        <div class="table-wrap" id="log-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>类型</th>
-                <th>执行时间</th>
-                <th>状态</th>
-                <th>错误信息</th>
-              </tr>
-            </thead>
-            <tbody id="log-body"></tbody>
-          </table>
-        </div>
+      <div>
+        <div id="log-loading" class="hidden rounded-2xl border border-warm-200 bg-white/80 px-6 py-16 text-center text-sm text-stone-400 shadow-sm">加载中...</div>
+        <div id="log-error" class="hidden rounded-2xl border border-rose-200 bg-rose-50 px-6 py-4 text-center text-sm text-rose-600"></div>
+        <div id="log-empty" class="hidden rounded-2xl border border-warm-200 bg-white/80 px-6 py-16 text-center text-sm text-stone-400 shadow-sm">暂无日志</div>
+        <div id="log-cards" class="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3"></div>
       </div>
     </section>
   </div>
 
+  <!-- Shared component styles via Tailwind @apply -->
+  <style type="text/tailwindcss">
+    @layer components {
+      .field-input, .field-select {
+        @apply w-full rounded-lg border border-warm-200 bg-warm-50/50 px-3 py-2 text-sm text-stone-800
+               transition focus:border-warm-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-warm-200;
+      }
+      .btn-primary {
+        @apply rounded-lg bg-warm-600 px-4 py-2 text-sm font-medium text-white shadow-sm
+               transition hover:bg-warm-700 active:bg-warm-800 disabled:opacity-50;
+      }
+      .btn-secondary {
+        @apply rounded-lg border border-warm-200 bg-white px-4 py-2 text-sm font-medium text-stone-600
+               transition hover:border-warm-300 hover:bg-warm-50 active:bg-warm-100 disabled:opacity-40;
+      }
+      .btn-danger {
+        @apply rounded-lg bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 ring-1 ring-rose-200
+               transition hover:bg-rose-100 active:bg-rose-200 disabled:opacity-50;
+      }
+      .chart-card {
+        @apply rounded-2xl border border-warm-200 bg-white p-5 shadow-sm;
+      }
+      .tab {
+        @apply text-stone-500 hover:text-stone-700;
+      }
+      .tab.active {
+        @apply bg-white text-warm-800 shadow-sm;
+      }
+      .repo-card {
+        @apply relative flex h-full flex-col overflow-hidden rounded-2xl border border-warm-200 bg-white p-4 shadow-sm
+               transition hover:border-warm-300 hover:shadow-md;
+      }
+      .tag-pill {
+        @apply inline-flex max-w-full items-center gap-1 rounded-full bg-warm-50 px-2 py-1 text-[11px] text-stone-600 ring-1 ring-warm-200;
+      }
+      .tag-pill span {
+        @apply truncate;
+      }
+      .log-card {
+        @apply flex h-full flex-col gap-2 rounded-xl border border-warm-200 bg-white px-4 py-3 shadow-sm;
+      }
+    }
+  </style>
+
   <script>
-    const reportDate = document.getElementById("report-date");
-    const reportLanguage = document.getElementById("report-language");
-    const reportCategory = document.getElementById("report-category");
-    const reportLevel = document.getElementById("report-level");
-    const reportKeyword = document.getElementById("report-keyword");
+    let currentPage = 1;
+    let totalPages = 1;
+    let pollTimer = null;
+
+    let availableDates = [];
+    let listTypeLabels = {};
+
+    const $ = (id) => document.getElementById(id);
+    const reportDateFrom = $("report-date-from");
+    const reportDateTo = $("report-date-to");
+    const reportSince = $("report-since");
+    const reportListType = $("report-list-type");
+    const reportLanguage = $("report-language");
+    const reportCategory = $("report-category");
+    const reportLevel = $("report-level");
+    const reportKeyword = $("report-keyword");
+    const apiToken = $("api-token");
+
+    function show(el) { el.classList.remove("hidden"); }
+    function hide(el) { el.classList.add("hidden"); }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function refreshIcons() {
+      if (window.lucide) lucide.createIcons();
+    }
 
     function setOptions(select, values, placeholder) {
+      const current = select.value;
       select.innerHTML = `<option value="">${placeholder}</option>`;
       values.forEach((value) => {
         const option = document.createElement("option");
@@ -423,204 +294,406 @@
         option.textContent = value;
         select.appendChild(option);
       });
+      if ([...select.options].some((o) => o.value === current)) select.value = current;
     }
 
-    function show(el) { el.classList.remove("hidden"); }
-    function hide(el) { el.classList.add("hidden"); }
+    function updateDateBounds() {
+      if (!availableDates.length) return;
+      const min = availableDates[availableDates.length - 1];
+      const max = availableDates[0];
+      reportDateFrom.min = min;
+      reportDateFrom.max = max;
+      reportDateTo.min = min;
+      reportDateTo.max = max;
+    }
+
+    function buildReportParams(extra = {}) {
+      const params = new URLSearchParams(extra);
+      if (reportDateFrom.value) params.set("date_from", reportDateFrom.value);
+      if (reportDateTo.value) params.set("date_to", reportDateTo.value);
+      if (reportSince.value) params.set("trending_since", reportSince.value);
+      if (reportListType.value) params.set("list_type", reportListType.value);
+      if (reportLanguage.value) params.set("language", reportLanguage.value);
+      if (reportCategory.value) params.set("category", reportCategory.value);
+      if (reportLevel.value) params.set("recommend_level", reportLevel.value);
+      if (reportKeyword.value.trim()) params.set("keyword", reportKeyword.value.trim());
+      return params;
+    }
+
+    function authHeaders() {
+      const headers = {};
+      const token = apiToken.value.trim() || sessionStorage.getItem("apiToken");
+      if (token) {
+        headers["X-API-Token"] = token;
+        sessionStorage.setItem("apiToken", token);
+      }
+      return headers;
+    }
 
     async function loadReportMeta() {
-      const date = reportDate.value;
-      const params = date ? `?date=${encodeURIComponent(date)}` : "";
-      const resp = await fetch(`/report/meta${params}`);
-      if (!resp.ok) throw new Error("加载筛选项失败");
+      const params = new URLSearchParams();
+      if (reportDateFrom.value) params.set("date_from", reportDateFrom.value);
+      if (reportDateTo.value) params.set("date_to", reportDateTo.value);
+      const qs = params.toString() ? `?${params}` : "";
+      const resp = await fetch(`/report/meta${qs}`);
+      if (!resp.ok) throw new Error("加载筛选项失败，请检查服务是否正常运行");
       const data = await resp.json();
-
-      const currentLanguage = reportLanguage.value;
-      const currentCategory = reportCategory.value;
-
-      setOptions(reportDate, data.dates, "全部日期");
+      availableDates = data.dates;
+      listTypeLabels = data.list_type_labels || {};
+      updateDateBounds();
       setOptions(reportLanguage, data.languages, "全部语言");
       setOptions(reportCategory, data.categories, "全部分类");
-
-      if (date) reportDate.value = date;
-      if (currentLanguage) reportLanguage.value = currentLanguage;
-      if (currentCategory) reportCategory.value = currentCategory;
+      reportListType.innerHTML = `<option value="">全部榜单</option>`;
+      (data.list_types || []).forEach((value) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = listTypeLabels[value] || value;
+        reportListType.appendChild(option);
+      });
     }
 
-    async function searchReports() {
-      const loading = document.getElementById("report-loading");
-      const error = document.getElementById("report-error");
-      const empty = document.getElementById("report-empty");
-      const body = document.getElementById("report-body");
+    const BADGE_CLASS = {
+      S: "bg-orange-100 text-orange-800 ring-orange-200",
+      A: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+      B: "bg-sky-100 text-sky-800 ring-sky-200",
+      C: "bg-stone-100 text-stone-600 ring-stone-200",
+    };
 
-      hide(error);
-      hide(empty);
-      show(loading);
-      body.innerHTML = "";
+    const LEVEL_ACCENT = {
+      S: "bg-orange-400",
+      A: "bg-emerald-400",
+      B: "bg-sky-400",
+      C: "bg-stone-300",
+    };
+
+    const SINCE_LABEL = { daily: "日榜", weekly: "周榜", monthly: "月榜" };
+
+    function formatCount(n) {
+      if (!n) return "0";
+      if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
+      if (n >= 1_000) return (n / 1_000).toFixed(1).replace(/\.0$/, "") + "k";
+      return String(n);
+    }
+
+    function renderRepoCard(repo) {
+      const level = repo.recommend_level || "C";
+      const badge = BADGE_CLASS[level] || BADGE_CLASS.C;
+      const accent = LEVEL_ACCENT[level] || LEVEL_ACCENT.C;
+      const since = SINCE_LABEL[repo.trending_since] || repo.trending_since || "-";
+      const listLabel = escapeHtml(repo.list_type_label || listTypeLabels[repo.list_type] || repo.list_type || "趋势榜");
+      const name = escapeHtml(repo.repo_name);
+      const desc = escapeHtml(repo.description);
+      const summary = escapeHtml(repo.summary_zh) || "暂无中文解读";
+      const lang = escapeHtml(repo.language) || "未知";
+      const cat = escapeHtml(repo.category) || "未分类";
+      const date = escapeHtml(repo.create_date);
+      const stars = formatCount(repo.stars);
+      const forks = formatCount(repo.forks);
+      const rank = repo.rank ? `#${repo.rank}` : "";
+
+      return `<article class="repo-card group">
+        <div class="absolute inset-y-0 left-0 w-1 ${accent}"></div>
+        <div class="flex min-h-0 flex-1 flex-col pl-2">
+          <div class="shrink-0 flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="mb-1.5 flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-bold ring-1 ring-inset ${badge}">${level}</span>
+                ${rank ? `<span class="inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 ring-1 ring-stone-200">${rank}</span>` : ""}
+                <span class="inline-flex items-center gap-1 text-xs text-stone-400">
+                  <i data-lucide="calendar" class="h-3 w-3"></i>${date}
+                </span>
+              </div>
+              <a href="${escapeHtml(repo.repo_url)}" target="_blank" rel="noopener"
+                 class="line-clamp-1 text-sm font-semibold text-stone-900 transition group-hover:text-warm-700">
+                ${name}
+              </a>
+              ${desc ? `<p class="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-500">${desc}</p>` : ""}
+            </div>
+            <a href="${escapeHtml(repo.repo_url)}" target="_blank" rel="noopener"
+               class="shrink-0 rounded-lg p-1.5 text-stone-400 transition hover:bg-warm-50 hover:text-warm-700"
+               title="在 GitHub 打开">
+              <i data-lucide="external-link" class="h-3.5 w-3.5"></i>
+            </a>
+          </div>
+          <div class="mt-3 min-h-0 flex-1 rounded-lg bg-warm-50/80 px-3 py-2.5 text-xs leading-relaxed text-stone-600">
+            ${summary}
+          </div>
+          <div class="mt-2.5 shrink-0 flex flex-wrap gap-1.5">
+            <span class="tag-pill" title="${listLabel}"><i data-lucide="layout-list" class="h-3 w-3 shrink-0 text-warm-500"></i><span>${listLabel}</span></span>
+            <span class="tag-pill" title="${lang}"><i data-lucide="code-2" class="h-3 w-3 shrink-0 text-warm-500"></i><span>${lang}</span></span>
+            <span class="tag-pill" title="${cat}"><i data-lucide="folder" class="h-3 w-3 shrink-0 text-warm-500"></i><span>${cat}</span></span>
+            <span class="tag-pill" title="${escapeHtml(since)}"><i data-lucide="trending-up" class="h-3 w-3 shrink-0 text-warm-500"></i><span>${escapeHtml(since)}</span></span>
+            ${repo.stars ? `<span class="tag-pill" title="Stars"><i data-lucide="star" class="h-3 w-3 shrink-0 text-amber-500"></i><span>${stars}</span></span>` : ""}
+            ${repo.forks ? `<span class="tag-pill" title="Forks"><i data-lucide="git-fork" class="h-3 w-3 shrink-0 text-warm-500"></i><span>${forks}</span></span>` : ""}
+          </div>
+        </div>
+      </article>`;
+    }
+
+    const CHART_ICON = { "按分类统计": "folder", "按语言统计": "code-2", "按榜单统计": "layout-list" };
+
+    function renderBarChart(title, items) {
+      if (!items.length) return "";
+      const max = Math.max(...items.map((i) => i.count));
+      const total = items.reduce((s, i) => s + i.count, 0);
+      const icon = CHART_ICON[title] || "bar-chart-3";
+      const rows = items.slice(0, 8).map((item, idx) => {
+        const width = max ? Math.round((item.count / max) * 100) : 0;
+        const pct = total ? Math.round((item.count / total) * 100) : 0;
+        const name = escapeHtml(item.name);
+        return `<div class="group">
+          <div class="mb-1 flex items-baseline justify-between gap-2">
+            <span class="min-w-0 flex-1 text-xs leading-snug text-stone-700 break-words" title="${name}">${name}</span>
+            <span class="shrink-0 tabular-nums text-xs font-semibold text-warm-700">${item.count}<span class="ml-1 font-normal text-stone-400">${pct}%</span></span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-warm-100">
+            <div class="h-full rounded-full bg-gradient-to-r from-warm-400 to-warm-500 transition-all duration-500"
+                 style="width:${width}%"></div>
+          </div>
+        </div>`;
+      }).join("");
+      return `<div class="chart-card">
+        <div class="mb-4 flex items-center gap-2 border-b border-warm-100 pb-3">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-warm-100 text-warm-600">
+            <i data-lucide="${icon}" class="h-4 w-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-stone-800">${title}</h3>
+            <p class="text-xs text-stone-400">共 ${total} 项</p>
+          </div>
+        </div>
+        <div class="space-y-3">${rows}</div>
+      </div>`;
+    }
+
+    async function loadStats() {
+      const params = buildReportParams();
+      const resp = await fetch(`/report/stats?${params.toString()}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      $("stats-charts").innerHTML =
+        renderBarChart("按榜单统计", data.list_type_stats.map((i) => ({ name: i.name, count: i.count }))) +
+        renderBarChart("按分类统计", data.category_stats.map((i) => ({ name: i.name, count: i.count }))) +
+        renderBarChart("按语言统计", data.language_stats.map((i) => ({ name: i.name, count: i.count })));
+      refreshIcons();
+    }
+
+    async function searchReports(page = currentPage) {
+      currentPage = page;
+      hide($("report-error"));
+      hide($("report-empty"));
+      show($("report-loading"));
+      $("report-cards").innerHTML = "";
 
       try {
-        const params = new URLSearchParams();
-        if (reportDate.value) params.set("date", reportDate.value);
-        if (reportLanguage.value) params.set("language", reportLanguage.value);
-        if (reportCategory.value) params.set("category", reportCategory.value);
-        if (reportLevel.value) params.set("recommend_level", reportLevel.value);
-        if (reportKeyword.value.trim()) params.set("keyword", reportKeyword.value.trim());
-
+        const params = buildReportParams({ page: String(currentPage), page_size: $("page-size").value });
         const resp = await fetch(`/report/list?${params.toString()}`);
         const data = await resp.json();
-        if (!resp.ok) throw new Error(data.detail || "查询失败");
+        if (!resp.ok) throw new Error(data.detail || "查询失败，请稍后重试");
 
-        document.getElementById("stat-total").textContent = data.total;
-        document.getElementById("stat-github").textContent = data.github_count;
+        totalPages = data.total_pages || 1;
+        $("page-info").textContent = `第 ${data.page} / ${totalPages} 页，共 ${data.total} 条`;
+        $("page-prev").disabled = data.page <= 1;
+        $("page-next").disabled = data.page >= totalPages;
 
         if (!data.repos.length) {
-          show(empty);
+          show($("report-empty"));
+          hide($("report-stale-hint"));
+          $("stats-charts").innerHTML = "";
           return;
         }
 
-        body.innerHTML = data.repos.map((repo) => `
-          <tr>
-            <td>${repo.create_date}</td>
-            <td><span class="badge badge-${repo.recommend_level || "C"}">${repo.recommend_level || "-"}</span></td>
-            <td>
-              <a class="repo-link" href="${repo.repo_url}" target="_blank" rel="noopener">${repo.repo_name}</a>
-              <div class="summary">${repo.description || ""}</div>
-            </td>
-            <td>${repo.language || "-"}</td>
-            <td>${repo.category || "-"}</td>
-            <td class="summary">${repo.summary_zh || "-"}</td>
-          </tr>
-        `).join("");
+        const looksStale = data.repos.every((r) => !r.stars && !r.forks && !r.rank);
+        looksStale ? show($("report-stale-hint")) : hide($("report-stale-hint"));
+
+        $("report-cards").innerHTML = data.repos.map(renderRepoCard).join("");
+        refreshIcons();
+        await loadStats();
       } catch (err) {
-        error.textContent = err.message;
-        show(error);
+        $("report-error").textContent = err.message;
+        show($("report-error"));
       } finally {
-        hide(loading);
+        hide($("report-loading"));
       }
+    }
+
+    const STATUS_CLASS = {
+      success: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+      failed: "bg-rose-50 text-rose-700 ring-rose-200",
+      running: "bg-amber-50 text-amber-700 ring-amber-200",
+    };
+
+    const STATUS_ICON = {
+      success: "check-circle-2",
+      failed: "x-circle",
+      running: "loader-circle",
+    };
+
+    function renderLogCard(log) {
+      const statusCls = STATUS_CLASS[log.status] || "bg-stone-50 text-stone-600 ring-stone-200";
+      const icon = STATUS_ICON[log.status] || "circle";
+      const err = escapeHtml(log.error_msg);
+      return `<article class="log-card">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${statusCls}">
+            <i data-lucide="${icon}" class="h-3.5 w-3.5${log.status === "running" ? " animate-spin" : ""}"></i>
+            ${escapeHtml(log.status)}
+          </span>
+          <span class="text-xs text-stone-400">#${log.id}</span>
+          <span class="tag-pill">${escapeHtml(log.task_type)}</span>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-stone-500">${escapeHtml(log.execute_time)}</div>
+          ${err && err !== "-" ? `<div class="mt-1 max-w-md text-xs text-rose-500">${err}</div>` : ""}
+        </div>
+      </article>`;
     }
 
     async function searchLogs() {
-      const loading = document.getElementById("log-loading");
-      const error = document.getElementById("log-error");
-      const empty = document.getElementById("log-empty");
-      const body = document.getElementById("log-body");
-
-      hide(error);
-      hide(empty);
-      show(loading);
-      body.innerHTML = "";
-
+      hide($("log-error"));
+      hide($("log-empty"));
+      show($("log-loading"));
+      $("log-cards").innerHTML = "";
       try {
         const params = new URLSearchParams();
-        const status = document.getElementById("log-status").value;
-        const taskType = document.getElementById("log-type").value;
-        const limit = document.getElementById("log-limit").value;
-
-        if (status) params.set("status", status);
-        if (taskType) params.set("task_type", taskType);
-        if (limit) params.set("limit", limit);
-
+        if ($("log-status").value) params.set("status", $("log-status").value);
+        if ($("log-type").value) params.set("task_type", $("log-type").value);
+        if ($("log-limit").value) params.set("limit", $("log-limit").value);
         const resp = await fetch(`/task/log?${params.toString()}`);
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.detail || "查询失败");
-
-        if (!data.logs.length) {
-          show(empty);
-          return;
-        }
-
-        body.innerHTML = data.logs.map((log) => `
-          <tr>
-            <td>${log.id}</td>
-            <td>${log.task_type}</td>
-            <td>${log.execute_time}</td>
-            <td class="status-${log.status}">${log.status}</td>
-            <td class="summary">${log.error_msg || "-"}</td>
-          </tr>
-        `).join("");
+        if (!data.logs.length) { show($("log-empty")); return; }
+        $("log-cards").innerHTML = data.logs.map(renderLogCard).join("");
+        refreshIcons();
       } catch (err) {
-        error.textContent = err.message;
-        show(error);
+        $("log-error").textContent = err.message;
+        show($("log-error"));
       } finally {
-        hide(loading);
+        hide($("log-loading"));
       }
+    }
+
+    async function pollTaskStatus() {
+      const resp = await fetch("/task/status");
+      const data = await resp.json();
+      if (data.running) {
+        show($("task-progress"));
+        $("task-progress").textContent = `任务执行中（${data.task_type || "manual"}，开始于 ${data.execute_time}）...`;
+        return true;
+      }
+      hide($("task-progress"));
+      return false;
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const running = await pollTaskStatus();
+        if (!running) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          await loadReportMeta();
+          await searchReports(1);
+          await searchLogs();
+        }
+      }, 3000);
     }
 
     async function runTask() {
       if (!confirm("确认手动执行全流程任务？这可能需要几分钟。")) return;
-
-      const btn = document.getElementById("report-run");
+      const btn = $("report-run");
       btn.disabled = true;
       btn.textContent = "执行中...";
-
+      show($("task-progress"));
       try {
-        const resp = await fetch("/task/run-auto", { method: "POST" });
+        const since = reportSince.value || "daily";
+        const resp = await fetch(`/task/run-auto?trending_since=${encodeURIComponent(since)}`, {
+          method: "POST",
+          headers: authHeaders(),
+        });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.detail || "任务执行失败");
-        alert(`任务成功：${data.repo_count} 个项目，日期 ${data.date}`);
+        alert(`任务成功：${data.repo_count} 个项目（跳过 AI ${data.skipped_ai_count || 0} 个），日期 ${data.date}`);
         await loadReportMeta();
-        await searchReports();
+        await searchReports(1);
         await searchLogs();
       } catch (err) {
         alert(err.message);
+        startPolling();
       } finally {
         btn.disabled = false;
-        btn.textContent = "手动执行任务";
+        btn.textContent = "手动执行";
+        hide($("task-progress"));
       }
+    }
+
+    function exportReport(format) {
+      const params = buildReportParams({ format });
+      window.open(`/report/export?${params.toString()}`, "_blank");
     }
 
     document.querySelectorAll(".tab").forEach((tab) => {
       tab.addEventListener("click", () => {
         document.querySelectorAll(".tab").forEach((item) => item.classList.remove("active"));
         tab.classList.add("active");
-
         const target = tab.dataset.tab;
-        document.getElementById("report-section").classList.toggle("hidden", target !== "report");
-        document.getElementById("logs-section").classList.toggle("hidden", target !== "logs");
-
+        $("report-section").classList.toggle("hidden", target !== "report");
+        $("logs-section").classList.toggle("hidden", target !== "logs");
         if (target === "logs") searchLogs();
       });
     });
 
-    document.getElementById("report-search").addEventListener("click", searchReports);
-    document.getElementById("log-search").addEventListener("click", searchLogs);
-    document.getElementById("report-run").addEventListener("click", runTask);
+    $("report-search").addEventListener("click", () => searchReports(1));
+    $("log-search").addEventListener("click", searchLogs);
+    $("report-run").addEventListener("click", runTask);
+    $("stale-hint-run")?.addEventListener("click", runTask);
+    $("export-csv").addEventListener("click", () => exportReport("csv"));
+    $("export-json").addEventListener("click", () => exportReport("json"));
+    $("page-prev").addEventListener("click", () => { if (currentPage > 1) searchReports(currentPage - 1); });
+    $("page-next").addEventListener("click", () => { if (currentPage < totalPages) searchReports(currentPage + 1); });
+    $("page-size").addEventListener("change", () => searchReports(1));
 
-    document.getElementById("report-reset").addEventListener("click", async () => {
-      reportDate.value = "";
-      reportLanguage.value = "";
-      reportCategory.value = "";
-      reportLevel.value = "";
+    $("report-reset").addEventListener("click", async () => {
+      reportDateFrom.value = ""; reportDateTo.value = ""; reportSince.value = "";
+      reportListType.value = ""; reportLanguage.value = ""; reportCategory.value = ""; reportLevel.value = "";
       reportKeyword.value = "";
-      await loadReportMeta();
-      await searchReports();
+      await loadReportMeta(); await searchReports(1);
     });
 
-    document.getElementById("log-reset").addEventListener("click", async () => {
-      document.getElementById("log-status").value = "";
-      document.getElementById("log-type").value = "";
-      document.getElementById("log-limit").value = "10";
+    $("log-reset").addEventListener("click", async () => {
+      $("log-status").value = ""; $("log-type").value = ""; $("log-limit").value = "10";
       await searchLogs();
     });
 
-    reportDate.addEventListener("change", async () => {
-      await loadReportMeta();
-    });
-
-    reportKeyword.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") searchReports();
-    });
+    reportDateFrom.addEventListener("change", loadReportMeta);
+    reportDateTo.addEventListener("change", loadReportMeta);
+    reportKeyword.addEventListener("keydown", (e) => { if (e.key === "Enter") searchReports(1); });
 
     (async function init() {
+      const savedToken = sessionStorage.getItem("apiToken");
+      if (savedToken) apiToken.value = savedToken;
+      const urlParams = new URLSearchParams(window.location.search);
+      // 兼容飞书链接 ?date=YYYY-MM-DD
+      if (urlParams.get("date")) {
+        reportDateFrom.value = urlParams.get("date");
+        reportDateTo.value = urlParams.get("date");
+      } else {
+        if (urlParams.get("date_from")) reportDateFrom.value = urlParams.get("date_from");
+        if (urlParams.get("date_to")) reportDateTo.value = urlParams.get("date_to");
+      }
       try {
         await loadReportMeta();
-        if (reportDate.options.length > 1) {
-          reportDate.selectedIndex = 1;
+        // 无 URL 参数时默认选中最新一天
+        if (!reportDateFrom.value && !reportDateTo.value && availableDates.length) {
+          reportDateFrom.value = availableDates[0];
+          reportDateTo.value = availableDates[0];
+          await loadReportMeta();
         }
-        await searchReports();
+        await searchReports(1);
+        if (await pollTaskStatus()) startPolling();
       } catch (err) {
-        document.getElementById("report-error").textContent = err.message;
-        show(document.getElementById("report-error"));
+        $("report-error").textContent = err.message;
+        show($("report-error"));
       }
     })();
   </script>

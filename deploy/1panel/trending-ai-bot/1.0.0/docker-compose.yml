@@ -1,0 +1,42 @@
+services:
+  trending-ai-bot:
+    image: trending-ai-bot:1.0.0
+    container_name: ${CONTAINER_NAME}
+    restart: always
+    networks:
+      - 1panel-network
+    ports:
+      - "${PANEL_APP_PORT_HTTP}:8000"
+    environment:
+      APP_ENV: ${APP_ENV}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      AI_PROVIDER: deepseek
+      FEISHU_WEBHOOK: ${FEISHU_WEBHOOK}
+      FEISHU_SECRET: ${FEISHU_SECRET}
+      API_TOKEN: ${API_TOKEN}
+      CRON_HOURS: ${CRON_HOURS}
+      CRON_MINUTE: ${CRON_MINUTE}
+      TRENDING_LIMIT: ${TRENDING_LIMIT}
+      TRENDING_SINCE: daily
+      TRENDING_LIST_TYPES: trending,most_starred,most_forked,trending_python,topic_deep_learning,topic_machine_learning
+      DATABASE_URL: sqlite:////app/data/trending.db
+      LOG_FILE: logs/app.log
+      LOG_LEVEL: INFO
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./backups:/app/backups
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      createdBy: Apps
+
+networks:
+  1panel-network:
+    external: true

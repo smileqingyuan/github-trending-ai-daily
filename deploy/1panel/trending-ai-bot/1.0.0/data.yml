@@ -1,0 +1,73 @@
+additionalProperties:
+  formFields:
+    - default: 8000
+      edit: true
+      envKey: PANEL_APP_PORT_HTTP
+      labelEn: Port
+      labelZh: 端口
+      required: true
+      rule: paramPort
+      type: number
+    - default: production
+      envKey: APP_ENV
+      labelEn: App Environment
+      labelZh: 运行环境
+      required: true
+      type: select
+      values:
+        - label: Production
+          value: production
+        - label: Development
+          value: development
+    - default: http://127.0.0.1:8000
+      edit: true
+      envKey: PUBLIC_BASE_URL
+      labelEn: Public Base URL
+      labelZh: 对外访问地址
+      required: true
+      rule: paramExtUrl
+      type: text
+    - default: ""
+      envKey: DEEPSEEK_API_KEY
+      labelEn: DeepSeek API Key
+      labelZh: DeepSeek API Key
+      required: true
+      type: password
+    - default: ""
+      envKey: FEISHU_WEBHOOK
+      labelEn: Feishu Webhook
+      labelZh: 飞书 Webhook
+      required: true
+      type: password
+    - default: ""
+      envKey: FEISHU_SECRET
+      labelEn: Feishu Secret
+      labelZh: 飞书签名校验 Secret
+      required: false
+      type: password
+    - default: ""
+      envKey: API_TOKEN
+      labelEn: API Token
+      labelZh: 手动触发任务 Token
+      random: true
+      required: false
+      rule: paramComplexity
+      type: password
+    - default: "7,22"
+      envKey: CRON_HOURS
+      labelEn: Cron Hours (CST)
+      labelZh: 定时小时（北京时间，逗号分隔）
+      required: true
+      type: text
+    - default: 0
+      envKey: CRON_MINUTE
+      labelEn: Cron Minute
+      labelZh: 定时分钟
+      required: true
+      type: number
+    - default: 10
+      envKey: TRENDING_LIMIT
+      labelEn: Trending Limit
+      labelZh: 每榜抓取 Top N
+      required: true
+      type: number
