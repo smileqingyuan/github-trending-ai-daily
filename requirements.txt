@@ -3,7 +3,7 @@ fastapi==0.115.6
 uvicorn==0.34.0
 
 # 定时任务
-apscheduler==3.10.4
+apscheduler==3.11.3
 
 # 数据库 ORM
 sqlalchemy==2.0.36
