@@ -19,7 +19,7 @@ pytz==2024.2
 pydantic==2.10.3
 
 # 环境变量加载
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 
 # API 文档 UI（Scalar，替代默认 Swagger，体验类似 Knife4j）
 scalar-fastapi==1.8.2
